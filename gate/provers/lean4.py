@@ -784,7 +784,12 @@ LEAN4 = ProverProfile(
     decl_keywords=_DECL_KEYWORDS,
     statement_keywords=_STATEMENT_KEYWORDS,
     definition_keywords=_DEFINITION_KEYWORDS,
-    placeholder_tokens=("sorry",),
+    # `admit` is core's synonym for `sorry` (`macro "admit" : tactic =>
+    # `(tactic| sorry)` in Init/Tactics.lean); without it a sorry→admit
+    # swap reads as a reduction. `stop` (`repeat sorry`) is deliberately
+    # NOT listed: it collides with `Std.Range.stop` / `r.stop`, and these
+    # tokens also drive the statement-immutability placeholder escape.
+    placeholder_tokens=("sorry", "admit"),
     trust_patterns=(
         ("axiom", r"\baxiom\s+\w"),
         ("unsafe", r"\bunsafe\b"),

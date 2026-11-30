@@ -73,6 +73,60 @@ def test_isabelle_new_oops_flags_introduced() -> None:
     assert finding.delta == 1
 
 
+def test_lean4_new_admit_flags_introduced() -> None:
+    # Core: `macro "admit" : tactic => `(tactic| sorry)`.
+    base = "theorem a : 1 = 1 := by\n  rfl\n"
+    head = "theorem a : 1 = 1 := by\n  admit\n"
+    verdict, finding = compare(base, head, file_path="X.lean")
+    assert verdict == Verdict.INTRODUCED
+    assert finding is not None
+    assert finding.delta == 1
+
+
+def test_lean4_sorry_to_admit_swap_is_not_a_reduction() -> None:
+    base = "theorem a : True := by\n  sorry\n\ntheorem b : True := by\n  sorry\n"
+    head = base.replace("sorry", "admit")
+    verdict, finding = compare(base, head, file_path="X.lean")
+    assert verdict == Verdict.CLEAN
+    assert finding is None
+    # ...and the head still carries both placeholders, not zero.
+    verdict, finding = compare("", head, file_path="X.lean")
+    assert verdict == Verdict.INTRODUCED
+    assert finding is not None
+    assert finding.head_count == 2
+
+
+def test_lean4_admit_inside_identifiers_does_not_flag() -> None:
+    base = "def admitted : Nat := 1\n"
+    head = "def admitted : Nat := 2\ndef admit_count : Nat := 0\n"
+    verdict, _ = compare(base, head, file_path="X.lean")
+    assert verdict == Verdict.CLEAN
+
+
+def test_rocq_admit_obligations_flags_introduced() -> None:
+    base = (
+        "Program Definition f (n : nat) : {m | m > n} := exist _ (S n) _.\n"
+        "Next Obligation. auto. Qed.\n"
+    )
+    head = (
+        "Program Definition f (n : nat) : {m | m > n} := exist _ (S n) _.\n"
+        "Admit Obligations.\n"
+    )
+    verdict, finding = compare(base, head, file_path="F.v", profile=ROCQ)
+    assert verdict == Verdict.INTRODUCED
+    assert finding is not None
+    assert finding.delta == 1
+
+
+def test_rocq_identifier_named_admit_does_not_flag() -> None:
+    # The corpus has `Axiom Admit : False.` / `apply Admit.`; only the
+    # `Admit Obligations` command is a placeholder.
+    base = "Lemma l : False.\nProof. exfalso. auto. Qed.\n"
+    head = "Lemma l : False.\nProof. apply Admit. Qed.\n"
+    verdict, _ = compare(base, head, file_path="F.v", profile=ROCQ)
+    assert verdict == Verdict.CLEAN
+
+
 # ---------------------------------------------------------------------------
 # compare_reduction
 # ---------------------------------------------------------------------------
