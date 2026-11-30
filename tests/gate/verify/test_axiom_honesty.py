@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from gate.provers.isabelle import ISABELLE
 from gate.provers.rocq import ROCQ
 from gate.verify.axiom_honesty import (
@@ -235,6 +237,55 @@ def test_rocq_compare_flags_new_universe_checking() -> None:
     verdict, findings = compare(base, head, profile=ROCQ)
     assert verdict == Verdict.INTRODUCED
     assert any(f.pattern == "universe_checking" for f in findings)
+
+
+@pytest.mark.parametrize(
+    ("added", "pattern"),
+    [
+        # Prefixed assumptions: modifiers, attributes, control flags.
+        ("Local Axiom cheat : False.", "axiom"),
+        ("#[local] Axiom cheat : False.", "axiom"),
+        ("Polymorphic Axiom tuple@{i} : Type@{i} -> nat -> Type@{i}.", "axiom"),
+        ("Monomorphic Parameter U:Type.", "axiom"),
+        ("Global Parameters a b : nat.", "axiom"),
+        ("Time Axiom cheat : False.", "axiom"),
+        ("Conjectures a b : False.", "axiom"),
+        # Kernel typing flags, bare and prefixed.
+        ("Unset Guard Checking.", "guard_checking"),
+        ("Unset Positivity Checking.", "positivity_checking"),
+        ("Local Unset Universe Checking.", "universe_checking"),
+        ("Global Unset Universe Checking.", "universe_checking"),
+        ("#[global] Unset Universe Checking.", "universe_checking"),
+        ("Set Definitional UIP.", "definitional_uip"),
+        ("#[bypass_check(guard)] Fixpoint loop (n : nat) : False := loop n.", "bypass_check"),
+        (
+            "#[bypass_check(positivity)]\nInductive Bad := mk : (Bad -> False) -> Bad.",
+            "bypass_check",
+        ),
+        # `Admitted.` that does not start its line.
+        ("Lemma l : False. Proof. Admitted.", "admitted"),
+    ],
+)
+def test_rocq_compare_flags_prefixed_and_kernel_flag_spellings(
+    added: str, pattern: str
+) -> None:
+    """Each of these compiles and erodes trust; each was CLEAN on `main`.
+
+    `axiom-honesty` blocks, so a spelling the patterns miss is a fail-open:
+    `#[bypass_check(guard)] Fixpoint loop (n : nat) : False := loop n.`
+    proves `False` with no `Axiom` in sight.
+    """
+    base = "Theorem t : True.\nProof. exact I. Qed.\n"
+    verdict, findings = compare(base, base + added + "\n", profile=ROCQ)
+    assert verdict == Verdict.INTRODUCED
+    assert any(f.pattern == pattern for f in findings), findings
+
+
+def test_rocq_filling_an_inline_admitted_is_clean() -> None:
+    """Counting inline `Admitted.` must not penalise removing one."""
+    base = "Lemma l : True. Proof. Admitted.\n"
+    head = "Lemma l : True. Proof. exact I. Qed.\n"
+    assert compare(base, head, profile=ROCQ)[0] == Verdict.CLEAN
 
 
 # ---------------------------------------------------------------------------

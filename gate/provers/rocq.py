@@ -551,6 +551,58 @@ def parse_rocq_trust_report(output: str) -> list[TrustEntry]:
 
 
 # ---------------------------------------------------------------------------
+# Axiom-honesty text scan (design note 12 §3.3).
+#
+# `axiom-honesty` is a blocking TRUST check that counts these per file,
+# base vs head, so a pattern that misses a spelling is a fail-open, while
+# a spelling it over-counts (a comment, a `Fail` probe) is at worst a
+# reviewable block. Every pattern therefore accepts whatever may legally
+# precede its command:
+#
+# - Assumption declarations take the same prefix shapes enumeration
+#   already accepts (`_DECL_PREFIX`: `Local`/`Global`/`Polymorphic`/…
+#   modifiers, `#[…]` attributes, `Time`/`Fail`/… control flags), so
+#   `Local Axiom cheat : False.` and `#[local] Axiom cheat : False.` count
+#   like the bare spelling. `Conjectures` is the plural of `Conjecture`
+#   (`assumptions_token` in `fullGrammar`) and was missing.
+# - Kernel typing flags: `vernac/vernacentries.ml` declares exactly three
+#   checker switches — `Guard Checking`, `Positivity Checking`,
+#   `Universe Checking` — and `Definitional UIP`. Unsetting any of the
+#   first three, or setting the last, lets a file prove things the default
+#   kernel rejects (`Print Assumptions` reports each: "is assumed to be
+#   guarded", "is assumed to be positive", "relies on an unsafe
+#   hierarchy", "relies on definitional UIP"). An option command takes
+#   `Local`/`Global`/`Export` or an attribute (`#[global] Unset …`).
+# - `#[bypass_check(guard|positivity|universes)]` (`vernac/attributes.ml`)
+#   applies the same switches to one declaration as an attribute; e.g.
+#   `#[bypass_check(guard)] Fixpoint loop (n : nat) : False := loop n.`
+#   Matched anywhere, since attributes may stack or span lines.
+# - `Admitted.` is counted wherever it ends a sentence, not only at the
+#   start of a line (`Proof. Admitted.` / `Instance: Foo. Admitted.`).
+# ---------------------------------------------------------------------------
+
+_OPTION_PREFIX = decl_prefix_fragment(
+    ("Local", "Global", "Export"), _ATTRIBUTE_SYNTAX, prefix_flags=_CONTROL_FLAGS
+)
+
+_TRUST_PATTERNS: tuple[tuple[str, str], ...] = (
+    (
+        "axiom",
+        rf"^\s*{_DECL_PREFIX}(?:Axioms?|Parameters?|Conjectures?)\b",
+    ),
+    ("admitted", r"\bAdmitted\s*\.(?![A-Za-z_])"),
+    ("native_compute", r"\bnative_compute\b"),
+    ("vm_compute", r"\bvm_compute\b"),
+    ("universe_checking", rf"^\s*{_OPTION_PREFIX}Unset\s+Universe\s+Checking\b"),
+    ("guard_checking", rf"^\s*{_OPTION_PREFIX}Unset\s+Guard\s+Checking\b"),
+    ("positivity_checking", rf"^\s*{_OPTION_PREFIX}Unset\s+Positivity\s+Checking\b"),
+    ("definitional_uip", rf"^\s*{_OPTION_PREFIX}Set\s+Definitional\s+UIP\b"),
+    ("bypass_check", r"\bbypass_check\b"),
+    ("ml_module", rf"^\s*{_OPTION_PREFIX}Declare\s+ML\s+Module\b"),
+)
+
+
+# ---------------------------------------------------------------------------
 # The profile
 # ---------------------------------------------------------------------------
 
@@ -562,14 +614,7 @@ ROCQ = ProverProfile(
     statement_keywords=_DECL_KEYWORDS,
     definition_keywords=_DEFINITION_KEYWORDS,
     placeholder_tokens=("Admitted", "admit", "Abort"),
-    trust_patterns=(
-        ("axiom", r"^\s*(?:Axiom|Axioms|Parameter|Parameters|Conjecture)\b"),
-        ("admitted", r"^\s*Admitted\."),
-        ("native_compute", r"\bnative_compute\b"),
-        ("vm_compute", r"\bvm_compute\b"),
-        ("universe_checking", r"^\s*Unset\s+Universe\s+Checking\b"),
-        ("ml_module", r"^\s*Declare\s+ML\s+Module\b"),
-    ),
+    trust_patterns=_TRUST_PATTERNS,
     build_command=("dune", "build"),
     toolchain_file=None,
     protected_files=("_CoqProject", "dune-project", "*.opam"),
