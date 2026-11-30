@@ -15,6 +15,7 @@ Generalized to any `gate.provers.ProverProfile` (design note 12 §3):
 watched — lean4's five patterns by default, or a project's configured
 prover (isabelle's `axiomatization`/`oracle`, rocq's
 `axiom`/`admitted`/`native_compute`/`vm_compute`/`universe_checking`/
+`guard_checking`/`positivity_checking`/`definitional_uip`/`bypass_check`/
 `ml_module`). Every profile's patterns support the `net_zero` policy
 without further work.
 
