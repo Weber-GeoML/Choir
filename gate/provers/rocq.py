@@ -561,7 +561,10 @@ ROCQ = ProverProfile(
     decl_keywords=_DECL_KEYWORDS,
     statement_keywords=_DECL_KEYWORDS,
     definition_keywords=_DEFINITION_KEYWORDS,
-    placeholder_tokens=("Admitted", "admit", "Abort"),
+    # `Admit Obligations` admits every pending `Program` obligation. It is
+    # listed as the two-word phrase (not bare `Admit`) because the corpus
+    # has user identifiers named `Admit` (`Axiom Admit : False.`).
+    placeholder_tokens=("Admitted", "admit", "Abort", "Admit Obligations"),
     trust_patterns=(
         ("axiom", r"^\s*(?:Axiom|Axioms|Parameter|Parameters|Conjecture)\b"),
         ("admitted", r"^\s*Admitted\."),

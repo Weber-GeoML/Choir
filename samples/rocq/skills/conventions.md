@@ -23,7 +23,7 @@ The verify pipeline catches these; introducing them blocks merge.
 - `native_compute` / `vm_compute` — introduce compilation/runtime trust;
   flagged by axiom-honesty.
 - `Unset Universe Checking`, `Declare ML Module` — flagged.
-- `Admitted` / `admit` / `Abort` in a final-submission PR — the gate counts
+- `Admitted` / `admit` / `Abort` / `Admit Obligations` in a final-submission PR — the gate counts
   these and a placeholder on the target declaration blocks merge.
 
 ## What the verify pipeline expects
@@ -35,4 +35,4 @@ For a `type: prove` task on `target_decl: one_add_one`:
    between base and head — changing it to make it provable fails the
    statement-equivalence audit.
 3. No net-new `Axiom` / `Parameter` / `Conjecture` / `native_compute` /
-   `vm_compute`, and no net-new `Admitted` / `admit` / `Abort`.
+   `vm_compute`, and no net-new `Admitted` / `admit` / `Abort` / `Admit Obligations`.

@@ -91,9 +91,10 @@ def count_sorries(
 ) -> list[SorryItem]:
     """All placeholder occurrences in the file, comments stripped.
 
-    `profile` selects which tokens count as placeholders (`sorry` for
-    lean4; `sorry`/`oops` for isabelle; `Admitted`/`admit`/`Abort` for
-    rocq) and the comment syntax used to strip comments first. Defaults
+    `profile` selects which tokens count as placeholders (`sorry`/`admit`
+    for lean4; `sorry`/`oops` for isabelle; `Admitted`/`admit`/`Abort`/
+    `Admit Obligations` for rocq) and the comment syntax used to strip
+    comments first. Defaults
     to lean4 so existing callers are unchanged.
     """
     _axioms, sorries = scan_text(file_contents, file_path, profile=profile)
