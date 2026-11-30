@@ -61,6 +61,24 @@ def _fragment(field: str, value: str | None, template: str) -> str:
     return template.format(value)
 
 
+def attribute_atom_pattern(attribute: tuple[str, str]) -> str:
+    r"""One attribute block `(open, close)`, allowing `close` inside `"…"` strings.
+
+    Rocq deprecation notes routinely quote brackets inside string literals
+    (`#[deprecated(since="8.20", note="Consider [list bool] instead.")]`),
+    which a naive `[^]]*` scanner cuts short at the first `]` inside the
+    string. Treating quoted strings as atoms handles both Lean `\"` escapes
+    and Rocq `""` doubled quotes, and introduces no capturing groups so
+    `decl_line_regex`'s group numbering stays intact.
+    """
+    open_token, close_token = attribute
+    return (
+        rf"{re.escape(open_token)}"
+        rf'(?:[^{re.escape(close_token)}"]|"(?:[^"\\]|\\.)*")*'
+        rf"{re.escape(close_token)}"
+    )
+
+
 def decl_prefix_fragment(
     modifiers: tuple[str, ...],
     attribute: tuple[str, str] | None,
@@ -74,9 +92,8 @@ def decl_prefix_fragment(
 
     - `modifiers` — matched literally (escaped).
     - `attribute` — an `(open, close)` pair (e.g. `("@[", "]")`) matched
-      as `open + anything-but-close* + close`, which is a v0 scanner
-      without bracket balancing, matching the rigor this module's callers
-      already use.
+      via `attribute_atom_pattern`, which skips `close` inside quoted
+      strings without full bracket balancing.
     - `prefix_commands` — a command taking an argument and then scoping
       one declaration with `in` (lean4's `open Nat in theorem foo`,
       `set_option maxHeartbeats 400000 in theorem foo`). The keyword
@@ -97,10 +114,7 @@ def decl_prefix_fragment(
     """
     alternatives = [re.escape(modifier) for modifier in modifiers]
     if attribute is not None:
-        open_token, close_token = attribute
-        alternatives.append(
-            rf"{re.escape(open_token)}[^{re.escape(close_token)}]*{re.escape(close_token)}"
-        )
+        alternatives.append(attribute_atom_pattern(attribute))
     alternatives.extend(
         rf"{re.escape(command)}\b[^\n]*?\bin\b" for command in prefix_commands
     )

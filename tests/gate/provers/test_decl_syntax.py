@@ -483,3 +483,13 @@ def test_keyword_suffix_and_type_params_reject_capturing_groups() -> None:
         decl_line_regex(("datatype",), keyword_suffix=r"(%\w+)")
     with pytest.raises(ValueError, match="capturing group"):
         decl_line_regex(("datatype",), type_params=r"('\w+)")
+
+
+def test_attribute_with_brackets_in_quoted_string_still_matches_declaration() -> None:
+    rx = decl_line_regex_for(ROCQ)
+    m = rx.match(
+        '#[deprecated(since="8.20", note="Consider [list bool] instead.")] Definition foo := 1.'
+    )
+    assert m is not None
+    assert (m.group(1), m.group(2)) == ("Definition", "foo")
+

@@ -7,11 +7,9 @@ name: verify-statement-immutability
 # the comparison semantics.
 #
 # Posts the status check `verify-statement-immutability /
-# statement-immutability`. BLOCKING on lean4 and isabelle since 2026-08-23
-# (`CheckClass.TRUST` in gate/checks.py, and in REQUIRED_PRESENT);
-# ADVISORY on rocq alone, via PROVER_OVERRIDES — rocq is the one prover
-# whose false-block rate is entirely unmeasured, and structurally the worst
-# case. Read gate/checks.py's entry for the numbers; don't restate them.
+# statement-immutability`. BLOCKING on all three provers (`CheckClass.TRUST`
+# in gate/checks.py, and in REQUIRED_PRESENT). Read gate/checks.py's entry
+# for the measured false-block rates; don't restate them here.
 #
 # HISTORY, because it bears on how to change this file. Two earlier
 # promotions were justified by argument and reverted the same day: four

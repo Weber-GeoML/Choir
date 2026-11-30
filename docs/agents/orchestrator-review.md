@@ -163,16 +163,14 @@ Triage by *what* failed:
   original clean task — never seed a follow-up from the bad diff.**
 - **A red `statement-equiv` on isabelle, rocq, or a lean4 project below
   comparator's v4.27 floor is a triage point, not an auto-reject.** None
-  of these three has a kernel-level statement check, so blocking
-  coverage differs by prover: on **rocq**, `statement-equiv`'s string
-  comparison is the only blocking statement signal (`statement-immutability`
-  is advisory there). On **isabelle**, and on a lean4 project below the
-  floor, `statement-immutability` also blocks and independently compares
-  the statement for any base-present, proof-bearing declaration — so
-  `statement-equiv`'s red is one of two overlapping signals there, not
-  the only one. Either way, its blocking is what forces you to look
-  before deciding anything. Read the diff: is the change actually
-  reasonable and necessary, or model hallucination?
+  of these three has a kernel-level statement check. On **isabelle**,
+  **rocq**, and a lean4 project below the floor, `statement-immutability`
+  also blocks and independently compares the statement for any
+  base-present, proof-bearing declaration — so `statement-equiv`'s red is
+  one of two overlapping signals there, not the only one. Either way, its
+  blocking is what forces you to look before deciding anything. Read the
+  diff: is the change actually reasonable and necessary, or model
+  hallucination?
   - **Reformatted, math untouched** (a renamed variable, a reordered
     hypothesis, whitespace): restore the statement byte-identical and
     resubmit the same proof — don't throw it away.
@@ -182,9 +180,8 @@ Triage by *what* failed:
     follow-up from the bad diff. On lean4 at v4.27+ the analogous case
     is a comparator `statement-mismatch`, which needs no triage — the
     kernel has already told you.
-- **A red `statement-immutability` stops the merge on lean4 and
-  isabelle, and is a signal to read on rocq** (advisory there — its
-  false-block rate is unmeasured). It fires whenever a declaration
+- **A red `statement-immutability` stops the merge on every prover.**
+  It fires whenever a declaration
   present in the base version of a changed file changed, was deleted, or
   couldn't be confirmed unchanged; it is not `SALVAGE_OPAQUE` — one red
   here means one thing. Its whitespace tolerance stops at the token

@@ -60,6 +60,28 @@ def test_attributed_declaration_is_its_own_span() -> None:
                     _STRUCTURE_THEN_ATTRIBUTED.replace("sorry", "rfl")) == "unchanged"
 
 
+@pytest.mark.parametrize(
+    "trailer",
+    [
+        "Implicit Types m r : nat.\n",
+        'Local Notation "x +++ y" := (x + y).\n',
+        '#[deprecated(since="8.20", note="Consider [list bool] instead.")]\n',
+        "#[local] Hint Resolve Nat.add_0_r : core.\n",
+        "Global Program\n",
+    ],
+)
+def test_rocq_helper_before_trailing_command_does_not_false_block(trailer: str) -> None:
+    """Inserting a helper lemma before a top-level Rocq command or prefix line
+    after a whole-span-compared `Definition` must stay `unchanged`."""
+    base = f"Definition f : nat := 0.\n\n{trailer}Definition g : nat := 1.\n"
+    head = (
+        "Definition f : nat := 0.\n\n"
+        "Lemma choir_aux : True.\nProof. exact I. Qed.\n\n"
+        f"{trailer}Definition g : nat := 1.\n"
+    )
+    assert _verdict(base, head, ROCQ) == "unchanged", trailer
+
+
 # --------------------------------------------------------------------------
 # Fail-opens. Each of these let a rewritten statement through.
 # --------------------------------------------------------------------------
@@ -84,6 +106,12 @@ def test_attributed_declaration_is_its_own_span() -> None:
         ("rocq `Property` was missing from decl_keywords",
          "Property p : 1 = 1.\nProof. auto. Qed.\n",
          "Property p : 2 = 2.\nProof. auto. Qed.\n", ROCQ),
+        ("rocq `Eval` inside a definition body must not truncate the span",
+         "Definition f : nat :=\nEval cbv in 1 + 1.\n",
+         "Definition f : nat :=\nEval cbv in 1 + 2.\n", ROCQ),
+        ("rocq `Add` / `Sort` predicates at col 0 must not truncate the span",
+         "Definition p : Prop :=\nAdd k e m' m'' -> Sort l.\n",
+         "Definition p : Prop :=\nAdd k e m' m'' -> False.\n", ROCQ),
         ("isabelle modifier-prefixed declaration was invisible",
          'private lemma foo: "P x"\n  by simp\n',
          'private lemma foo: "Q x"\n  by simp\n', ISABELLE),

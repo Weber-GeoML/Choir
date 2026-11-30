@@ -312,13 +312,14 @@ class ProverProfile:
     (`nitpick`, `sledgehammer`, `try`), because a line invoking one sits
     between an unproved goal and its `oops`. lean4 has no kind table, so
     every entry was read off the toolchain's parser
-    (`Lean/Parser/Command.lean`, `Syntax.lean`, `Init/*.lean`). Defaults
-    to `()`; rocq sets nothing — no rocq corpus or toolchain was
-    available to derive a list from, and it is the prover with the
-    largest whole-span population. This lowers the class's frequency
+    (`Lean/Parser/Command.lean`, `Syntax.lean`, `Init/*.lean`), and
+    rocq's entries come from `doc/tools/docgram/fullGrammar`,
+    `vernac/vernac_classifier.ml`, `vernac/vernacentries.ml`, and its
+    built-in plugins. Defaults to `()`. This lowers the class's frequency
     without closing it: an allowlist of "lines that are not body" is
     unbounded, and all three provers let a project define new top-level
-    commands (isabelle `ML`/`setup`, lean4 `macro`/`elab`/`syntax`).
+    commands (isabelle `ML`/`setup`, lean4 `macro`/`elab`/`syntax`,
+    rocq plugins like `HB.*`/`Elpi`).
 
     `qualify_decl_names(text) -> {1-indexed line: qualified name}` maps a
     declaration to a key distinguishing two same-*surface*-named

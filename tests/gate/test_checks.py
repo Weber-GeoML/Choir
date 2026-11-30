@@ -227,6 +227,13 @@ def test_statement_equiv_is_advisory_on_lean4_only() -> None:
     assert is_blocking("statement-equiv", prover="rocq")
 
 
+def test_statement_immutability_blocks_on_all_provers() -> None:
+    """Measured false-block rates clear the promotion bar on all three provers."""
+    assert is_blocking("statement-immutability", prover="lean4")
+    assert is_blocking("statement-immutability", prover="isabelle")
+    assert is_blocking("statement-immutability", prover="rocq")
+
+
 def test_omitting_the_prover_gives_the_strict_answer() -> None:
     """A caller that forgets the prover must not silently un-gate a check."""
     assert is_blocking("statement-equiv")

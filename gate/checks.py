@@ -38,8 +38,7 @@ CHECKS: dict[str, CheckClass] = {
     "statement-equiv": CheckClass.TRUST,
     # Spec D2: the orchestrator authors every theorem statement, so a
     # worker's PR should leave every declaration already present at base
-    # untouched. Blocking on lean4 and isabelle; ADVISORY on rocq
-    # (`PROVER_OVERRIDES`).
+    # untouched. Blocking on all three provers (`lean4`, `isabelle`, `rocq`).
     #
     # Declarations are enumerated by `gate/provers/decl_syntax.py`, one
     # prefix-aware scanner, rather than by `gate/verify/style.py`'s
@@ -56,20 +55,23 @@ CHECKS: dict[str, CheckClass] = {
     # this are proof-placeholder fills, measured by
     # `scripts/measure_statement_immutability.py` over whole corpora: 1,843
     # Isabelle2025-2 theories; 7,403 lean4 files, being three installed
-    # toolchains' copies of Lean core; 840 rocq files from Corelib, the
+    # toolchains' copies of Lean core; 843 rocq files from Corelib, the
     # standard library and math-comp.
     #
-    #   proof-placeholder fill   isabelle 4.22%   lean4 0/57    rocq 12/23
+    #   proof-placeholder fill   isabelle 4.22%   lean4 0/57    rocq 10/19
     #   golf (proof rewrite)     isabelle 0.303%  lean4 0%      rocq 0.264%
-    #   helper before next decl  0 in 370,000 gaps, all three corpora
-    #   helper elsewhere/gap     isabelle 1.05%   lean4 0.013%  rocq 4.66%
+    #   helper before next decl  0 in 370,000+ gaps, all three corpora
+    #   helper elsewhere/gap     isabelle 1.05%   lean4 0.013%  rocq 0.464%
     #
     # The isabelle fill blocks are anonymous declarations sharing one
     # statement in tutorial/example files — genuinely ambiguous, not a
-    # defect. lean4's n=57 and rocq's n=23 are corpus limits rather than
-    # results, since neither library leaves placeholder proofs behind in
-    # quantity. rocq's helper-insertion rate is what keeps it advisory
-    # (`PROVER_OVERRIDES`).
+    # defect. lean4's n=57 and rocq's n=19 (all 10 blocks duplicate-name)
+    # are corpus limits rather than results, since neither library leaves
+    # placeholder proofs behind in quantity. Populating
+    # `ROCQ.non_body_commands` from Rocq's grammar and making trailer
+    # matching prefix-aware lowered rocq's helper-elsewhere rate from
+    # 4.55% (1,905/41,841) to 0.464% (194/41,841; 188 of the residual 194
+    # are third-party math-comp `HB.*` commands), below isabelle's 1.05%.
     #
     # What makes a residual rate acceptable at all is that a false block is
     # not a wedge: a blocked worker says so in a comment and the
@@ -169,23 +171,6 @@ PROVER_OVERRIDES: dict[str, dict[str, CheckClass]] = {
     # residual paragraph and `docs/agents/orchestrator-review.md` § Salvaging
     # a failed PR for the full reasoning and the playbook mitigation.
     "lean4": {"statement-equiv": CheckClass.ADVISORY},
-    # `statement-immutability` blocks on lean4 and isabelle and reports only
-    # on rocq, because rocq is the one prover whose measured false-block rate
-    # is too high to block on: 4.66% of inter-declaration gaps, against
-    # isabelle's 1.05% and lean4's 0.013%.
-    #
-    # Rocq is structurally the worst case, carrying the largest
-    # whole-span-compared population (`definition_keywords` is everything
-    # except the theorem tokens) — the mode where an over-attributed
-    # boundary blocks 100% of the time rather than probabilistically. 98.7%
-    # of the blocks are that one mechanism: a helper inserted at the
-    # earliest legal top-level position lands inside the preceding
-    # `Definition`/`Canonical`/`HB.instance` span. Inserted after the
-    # preceding span's end it is 0 in 41,578, so the cause is positional,
-    # not a defect in the comparison. Narrowing rocq's trailing-span
-    # attribution is what would move it; golf alone is already at 0.264%
-    # and would be promotable on its own numbers.
-    "rocq": {"statement-immutability": CheckClass.ADVISORY},
 }
 """Per-prover relaxations of `CHECKS`, keyed by prover id then check name.
 
@@ -280,10 +265,8 @@ REQUIRED_PRESENT: tuple[str, ...] = (
     "axiom-honesty",
     "sorry-delta",
     "comparator",
-    # Present on every prover, blocking on lean4 and isabelle — the rocq
-    # relaxation is about the *conclusion*, not presence. Its workflow is
-    # copied for all three and reports everywhere, so a PR whose head
-    # deletes that workflow must still be caught here.
+    # Present and blocking on every prover; its workflow is copied for all
+    # three, so a PR whose head deletes that workflow must still be caught.
     "statement-immutability",
 )
 
@@ -350,8 +333,8 @@ failed, there is no other signal to fall back on, and the safe read is
 piece of evidence is a name that cannot say whether the code is unsound.
 
 `statement-immutability` (spec D2) is deliberately NOT in this set, and it
-does reach `classify_failure` — it is `CheckClass.TRUST`, blocking on lean4
-and isabelle. It stays out because its name is not ambiguous the way
+does reach `classify_failure` — it is `CheckClass.TRUST`, blocking on all
+three provers. It stays out because its name is not ambiguous the way
 `comparator`'s is: a failure means exactly one thing, that a declaration
 present at base changed, was deleted, or could not be confirmed unchanged.
 One meaning per name is precisely the property that makes a check safe to
