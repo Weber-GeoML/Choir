@@ -42,6 +42,7 @@ from functools import cache
 from gate.inventory.scan import strip_comments
 from gate.provers.base import ProverProfile
 from gate.provers.decl_syntax import (
+    attribute_atom_pattern,
     continuation_lines_for,
     decl_line_regex_for,
     decl_name_from,
@@ -244,18 +245,40 @@ def find_decl_spans(
 # `re.IGNORECASE` a column-zero `end.` closing a Rocq `match` inside a
 # statement would otherwise read as a trailer and truncate the span before
 # the statement's own `.`. A scope-closing `End Foo.` still matches.
-_NON_BODY_TRAILER_RE = re.compile(
-    r"^\s*(?:"
+_CORE_TRAILER_PATTERN = (
+    r"(?:"
     r"end\b(?!\s*\.)|namespace\b|section\b|import\b|open\b|variable\b|set_option\b"
     r"|universe\b|notation\b|attribute\b"
     r"|deriving\s+instance\b"
-    r")",
+    r")"
+)
+
+_NON_BODY_TRAILER_RE = re.compile(
+    rf"^\s*{_CORE_TRAILER_PATTERN}",
     re.IGNORECASE,
 )
 
 
+def _trailer_prefix_pattern(
+    decl_modifiers: tuple[str, ...],
+    attribute_syntax: tuple[str, str] | None,
+) -> str:
+    """Zero or more case-sensitive leading modifier/attribute prefixes on a trailer."""
+    atoms = [re.escape(modifier) for modifier in decl_modifiers]
+    if attribute_syntax is not None:
+        atoms.append(attribute_atom_pattern(attribute_syntax))
+    if not atoms:
+        return ""
+    group = "|".join(atoms)
+    return rf"(?:(?:{group})\s+)*"
+
+
 @cache
-def _trailer_re(non_body_commands: tuple[str, ...]) -> re.Pattern[str]:
+def _trailer_re(
+    non_body_commands: tuple[str, ...],
+    decl_modifiers: tuple[str, ...] = (),
+    attribute_syntax: tuple[str, str] | None = None,
+) -> re.Pattern[str]:
     r"""`_NON_BODY_TRAILER_RE` widened by one profile's own command vocabulary.
 
     Prover syntax lives in `ProverProfile.non_body_commands`, next to
@@ -263,47 +286,78 @@ def _trailer_re(non_body_commands: tuple[str, ...]) -> re.Pattern[str]:
     place the two are combined. See `find_decl_spans`' "Direction, not
     coverage" section for why the allowlist shape is what it is.
 
-    Cached on the tuple rather than the profile, so callers re-entering
-    `find_decl_spans` per file compile each pattern once.
+    The prover-blind core (`_CORE_TRAILER_PATTERN`) stays case-insensitive
+    so it recognizes both `end`/`notation` (lean4/isabelle) and `End`/
+    `Notation` (rocq). `non_body_commands` and leading modifier/attribute
+    prefixes are matched **case-sensitively**: rocq vernacular commands
+    are capitalized (`Rewrite Rule`, `Context`, `Arguments`, `Local`)
+    while tactics and Gallina terms are lowercase (`rewrite`, `context`),
+    so matching prover commands case-insensitively would truncate proofs
+    at lowercase tactics.
 
-    Each command is matched with a trailing `\b`, which is what lets
-    `syntax:max`, `infixr:30` and isabelle's no-space `text\<open>…`
-    resolve — the character after the keyword is a non-word one, so the
-    boundary holds. Ordered longest-first so a command that is a prefix
-    of another (`builtin_simproc` / `builtin_simproc_decl`) cannot
-    shadow it.
+    Each command is matched with a trailing `\b(?!\.[A-Za-z_])`, which
+    lets `syntax:max`, `infixr:30`, isabelle's `text\<open>…`, and
+    sentence-ending `HB.end.` resolve while rejecting qualified
+    identifiers like `Context.x` or `Add.foo`. Multi-word commands
+    match across arbitrary inline whitespace (`\s+`) and are ordered
+    longest-first so a prefix (`builtin_simproc`) cannot shadow a longer
+    command (`builtin_simproc_decl`).
     """
-    if not non_body_commands:
+    prefix = _trailer_prefix_pattern(decl_modifiers, attribute_syntax)
+    if not non_body_commands and not prefix:
         return _NON_BODY_TRAILER_RE
-    extra = "|".join(
-        re.escape(command) + r"\b"
-        for command in sorted(non_body_commands, key=len, reverse=True)
-    )
-    return re.compile(
-        _NON_BODY_TRAILER_RE.pattern + rf"|^\s*(?:{extra})", re.IGNORECASE
-    )
+    branches = [rf"(?i:{_CORE_TRAILER_PATTERN})"]
+    if non_body_commands:
+        extra = "|".join(
+            r"\s+".join(re.escape(part) for part in command.split()) + r"\b(?!\.[A-Za-z_])"
+            for command in sorted(non_body_commands, key=len, reverse=True)
+        )
+        branches.append(rf"(?:{extra})")
+    return re.compile(rf"^\s*{prefix}(?:{'|'.join(branches)})")
 
 
 @cache
-def _standalone_attribute_line_re(profile: ProverProfile) -> re.Pattern[str] | None:
-    """Regex for a line that is nothing but one profile's attribute list.
+def _standalone_prefix_line_re(
+    decl_modifiers: tuple[str, ...],
+    attribute_syntax: tuple[str, str] | None,
+) -> re.Pattern[str] | None:
+    r"""Regex for a line carrying only prefixes that attach to the next command.
 
-    `@[simp]` alone on its own line (lean4) or `#[global]` (rocq) is the
-    dominant style for attaching an attribute to the *next* declaration.
-    Driven by `profile.attribute_syntax`, so `None` for isabelle, which
-    attaches attributes after the name (`lemma foo[simp]:`) and never as
-    a standalone command.
+    Covers three shapes that sit above a declaration or command without
+    carrying its keyword on the same line:
 
-    Anchored at both ends, so an attribute-prefixed declaration
-    (`@[simp] theorem foo`) is not swallowed here — that shape starts
-    its own span via the prefix-aware declaration match.
+    - one or more standalone attributes (`@[simp]`, `#[global]`,
+      `#[deprecated(since="8.20", note="Consider [list bool] instead.")]`);
+    - one or more standalone modifiers (`Global Program` on the line
+      before `Instance ...`);
+    - the opening line of a multi-line attribute (`#[deprecated(since="8.20",`
+      with no closing `]` outside strings on that line).
+
+    Anchored so a single-line attribute followed by a non-trailer command
+    (`#[local] Unset Keyed Unification.` inside a proof) is NOT matched
+    here; an attribute-prefixed declaration (`@[simp] theorem foo`) starts
+    its own span via the prefix-aware declaration match before `_span_end`
+    runs.
     """
-    if profile.attribute_syntax is None:
+    atoms = [re.escape(modifier) for modifier in decl_modifiers]
+    branches: list[str] = []
+    if attribute_syntax is not None:
+        atoms.append(attribute_atom_pattern(attribute_syntax))
+        open_token, close_token = attribute_syntax
+        # Opening line of a multi-line attribute: starts with `open_token`
+        # and has no unquoted `close_token` before end-of-line (allowing a
+        # multi-line string literal that stays open past EOL).
+        branches.append(
+            rf"{re.escape(open_token)}"
+            rf'(?:[^{re.escape(close_token)}"]|"(?:[^"\\]|\\.)*")*'
+            r'(?:"(?:[^"\\]|\\.)*)?$'
+        )
+    if atoms:
+        atom_group = "|".join(atoms)
+        branches.insert(0, rf"(?:{atom_group})(?:\s+(?:{atom_group}))*\s*$")
+    if not branches:
         return None
-    open_token, close_token = profile.attribute_syntax
-    return re.compile(
-        rf"^\s*{re.escape(open_token)}[^{re.escape(close_token)}]*{re.escape(close_token)}\s*$"
-    )
+    return re.compile(rf"^\s*(?:{'|'.join(branches)})")
 
 
 def _span_end(
@@ -331,9 +385,8 @@ def _span_end(
       prover has a *command* that starts with `|`. Explicit rather than
       resting on the coincidence that nothing in the allowlist below
       starts with `|` either.
-    - a line matching `_trailer_re(profile.non_body_commands)` or the
-      profile's standalone-attribute-line pattern — never body, ends the
-      span.
+    - a line matching `_trailer_re(...)` or `_standalone_prefix_line_re(...)`
+      — never body, ends the span.
 
     `continuation` is `continuation_lines_for(profile, stripped_lines)`
     — the 0-based indices of lines that BEGIN inside an unterminated
@@ -358,8 +411,14 @@ def _span_end(
     stays a single-line declaration.
     """
     decl_indent = _indent_of(stripped_lines[start_idx])
-    attribute_re = _standalone_attribute_line_re(profile)
-    trailer_re = _trailer_re(profile.non_body_commands)
+    prefix_line_re = _standalone_prefix_line_re(
+        profile.decl_modifiers, profile.attribute_syntax
+    )
+    trailer_re = _trailer_re(
+        profile.non_body_commands,
+        profile.decl_modifiers,
+        profile.attribute_syntax,
+    )
     end_idx = start_idx
     for i in range(start_idx + 1, limit_idx + 1):
         line = stripped_lines[i]
@@ -376,7 +435,7 @@ def _span_end(
             end_idx = i
             continue
         if trailer_re.match(line) or (
-            attribute_re is not None and attribute_re.match(line)
+            prefix_line_re is not None and prefix_line_re.match(line)
         ):
             break
         end_idx = i  # unrecognized: over-attribute rather than under-attribute

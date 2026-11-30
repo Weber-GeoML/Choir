@@ -220,7 +220,7 @@ numbers and records which task this one was split out of.
   placeholder body already committed in base is what the worker fills;
   they never write the statement themselves. Once committed,
   `statement-immutability` catches a worker who touches it —
-  **blocking on lean4 and isabelle, reporting only on rocq**.
+  **blocking on all three provers** (`lean4`, `isabelle`, and `rocq`).
   Publishing isn't gated on the placeholder existing: forget to commit
   it, and the check has nothing to compare against and stays silent —
   committing before publishing stays your discipline, not the gate's.
@@ -241,7 +241,7 @@ numbers and records which task this one was split out of.
   token-identical, for kinds whose body is content — a `structure`'s
   fields, an `inductive`'s constructors, a `class`/`axiom`, a `def`'s
   computed value — except a placeholder body a worker may fill; blocking
-  on lean4 and isabelle, reporting only on rocq. It covers only an
+  on all three provers. It covers only an
   existing base declaration in a touched file; a newly added definition
   that shadows a shared one isn't caught — that's stage-two review's
   job, and the indexer's once it ships.
@@ -348,8 +348,8 @@ clearer, with the statement untouched.
 Golf is the task type the gate verifies best: the target declaration
 already exists in base, so a real blocking statement check binds —
 `verify-comparator` on lean4 (v4.27+), `statement-equiv` on isabelle
-and rocq. `statement-immutability` also covers it: blocking on lean4
-and isabelle, reporting only on rocq.
+and rocq. `statement-immutability` also covers it, blocking on all three
+provers (`lean4`, `isabelle`, and `rocq`).
 
 **You pick the targets; workers never self-select** — leases are per
 issue, so two workers must not land on one proof. **Pick them by length:**

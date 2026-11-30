@@ -550,6 +550,130 @@ def parse_rocq_trust_report(output: str) -> list[TrustEntry]:
     return []
 
 
+# Top-level vernacular commands that cannot be part of a declaration's body,
+# for `gate.verify.style._span_end`'s trailing-trim allowlist
+# (`ProverProfile.non_body_commands` — read that field's note for the
+# membership rule).
+#
+# PROVENANCE: transcribed from Rocq's own machine-generated grammar
+# `doc/tools/docgram/fullGrammar`, `vernac/vernac_classifier.ml`,
+# `vernac/vernacentries.ml`, and built-in plugins (`plugins/ssr/ssrvernac.mlg`,
+# `plugins/ltac/`, `plugins/ltac2/`, `plugins/extraction/`, `plugins/ring/`,
+# `plugins/micromega/`, `plugins/funind/`, `plugins/derive/`, `plugins/syntax/`)
+# in the rocq-prover/rocq tree — minus `_DECL_KEYWORDS` and minus the
+# prover-blind core in `gate.verify.style._NON_BODY_TRAILER_RE` (`End`,
+# `Section`, `Import`, `Open`, `Universe`, `Notation`).
+#
+# EXCLUSIONS (deliberate):
+# - Proof openers, steps, closers, and obligations (`Proof`, `Qed`, `Defined`,
+#   `Admitted`, `Abort`, `Save`, `Focus`, `Unfocus`, `Unfocused`, `Unshelve`,
+#   `Guarded`, `Validate`, `Optimize`, `Obligation`, `Next`, `Final`, `Solve`,
+#   `Admit`, `Obligations`, `Preterm`, `Restart`, `Undo`, `Back`, `Reset`,
+#   `Debug`, `infoH`) — part of or directly continuing a proof body.
+#   `Obligation Tactic` (the Program-mode setting `Obligation Tactic := ...`)
+#   IS included as a two-word command because it never opens or continues a
+#   proof, unlike bare `Obligation <n>`.
+# - Mid-script options, opacity, and control flags (`Set`, `Unset`, `Test`,
+#   `Opaque`, `Transparent`, `Strategy`, `Typeclasses`, `Time`, `Timeout`,
+#   `Fail`, `Succeed`, `Profile`, `Redirect`, `Instructions`, `AllocLimit`) —
+#   legal inside an open proof script (e.g. `Opaque`, `Time`, `Fail` appear
+#   mid-proof in stdlib/math-comp).
+# - Queries and Gallina-embedded terms (`Eval` is legal inside a `Definition`
+#   body, e.g. `Definition f := Eval cbv in ...`; `Check`, `About`, `Compute`,
+#   `Print`, `Show`, `Search`, `SearchPattern`, `SearchRewrite`, `Locate`,
+#   `Type`, `Inspect`, `Pwd`, `Cd`).
+# - Bare `Sort` and bare `Add` — both collide with real Gallina predicates at
+#   line start (`Sorting.Sorted.Sort` in `OrdersLists.v`, `FMapInterface.Add`
+#   in `FMapFacts.v`). `Add` is narrowed to its grammar/table two-word forms;
+#   `Sort` is omitted. Two-word forms are also used wherever the grammar
+#   fixes the second token (`Implicit Type`/`Types`, `Number Notation`,
+#   `String Notation`, `Close Scope`, `Bind Scope`, `Delimit Scope`,
+#   `Undelimit Scope`, `Identity Coercion`, `Combined Scheme`, `Rewrite Rule`,
+#   `Tactic Notation`, `Existing Instance`/`Instances`/`Class`, `Create HintDb`,
+#   `Remove Hints`, `Functional Scheme`/`Case`, `Recursive Extraction`,
+#   `Separate Extraction`, `Prenex Implicits`) so single words cannot collide
+#   with capitalized identifiers or module names (`String.append`, `Number.uint`).
+# - Third-party plugin commands (e.g. Hierarchy Builder `HB.*`, `Elpi`) stay
+#   out of the core grammar tuple; see `gate/checks.py` for the residual rate.
+_NON_BODY_COMMANDS = (
+    # gallina
+    "Universes",
+    "Sorts",
+    "Constraint",
+    "Register",
+    "Scheme",
+    "Combined Scheme",
+    "Rewrite Rule",
+    "Rewrite Rules",
+    # gallina_ext
+    "Module",
+    "Declare",
+    "Collection",
+    "From",
+    "Require",
+    "Export",
+    "Include",
+    "Canonical",
+    "Coercion",
+    "Identity Coercion",
+    "Context",
+    "Existing Instance",
+    "Existing Instances",
+    "Existing Class",
+    "Arguments",
+    "Implicit Type",
+    "Implicit Types",
+    "Generalizable",
+    # syntax
+    "Close Scope",
+    "Delimit Scope",
+    "Undelimit Scope",
+    "Bind Scope",
+    "Infix",
+    "Abbreviation",
+    "Reserved Infix",
+    "Reserved Notation",
+    "Enable Notation",
+    "Disable Notation",
+    # command + built-in plugins
+    "Goal",
+    "Obligation Tactic",
+    "Create HintDb",
+    "Create Rewrite HintDb",
+    "Remove Hints",
+    "Hint",
+    "Attributes",
+    "Comments",
+    "Load",
+    "Add Printing",
+    "Add Search",
+    "Add LoadPath",
+    "Add Rec LoadPath",
+    "Add ML Path",
+    "Add Relation",
+    "Add Parametric",
+    "Add Setoid",
+    "Add Morphism",
+    "Add Ring",
+    "Add Field",
+    "Add Zify",
+    "Derive",
+    "Extract",
+    "Extraction",
+    "Recursive Extraction",
+    "Separate Extraction",
+    "Functional Scheme",
+    "Functional Case",
+    "Generate graph",
+    "Tactic Notation",
+    "Ltac",
+    "Ltac2",
+    "Number Notation",
+    "String Notation",
+    "Prenex Implicits",
+)
+
+
 # ---------------------------------------------------------------------------
 # The profile
 # ---------------------------------------------------------------------------
@@ -582,6 +706,7 @@ ROCQ = ProverProfile(
     decl_modifiers=_DECL_MODIFIERS,
     attribute_syntax=_ATTRIBUTE_SYNTAX,
     decl_prefix_flags=_CONTROL_FLAGS,
+    non_body_commands=_NON_BODY_COMMANDS,
     qualify_decl_names=qualify_rocq_decl_names,
 )
 

@@ -195,9 +195,9 @@ on that side.
   but renaming a bound variable, reordering a hypothesis, or any other
   edit to the statement text is a change, even when the mathematics you
   would be expressing is identical. `statement-immutability` reports on
-  exactly this and **blocks on lean4 and isabelle**; on rocq it reports
-  only, and the orchestrator rejects the PR anyway. Treat the rule as
-  binding on every prover, not as something to test against the gate.
+  exactly this and **blocks on every prover** (`lean4`, `isabelle`, and
+  `rocq`). Treat the rule as binding on every prover, not as something to
+  test against the gate.
 - **Don't invent foundational definitions.** A local helper used only
   inside your proof is yours to add freely. A *new core definition* other
   work would build on is an interface the orchestrator owns: a privately

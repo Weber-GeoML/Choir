@@ -501,3 +501,139 @@ def test_trailer_inside_an_open_quote_is_not_a_trailer() -> None:
     span = next(s for s in find_decl_spans(src, profile=ISABELLE)
                 if s.name == "bar")
     assert (span.start_line, span.end_line) == (1, 2)
+
+
+# ---------------------------------------------------------------------------
+# Rocq non-body trailers + prefix-aware trailer matching.
+# ---------------------------------------------------------------------------
+
+
+def test_rocq_non_body_trailers_are_recognized() -> None:
+    """Grammar-derived Rocq vernacular commands end the preceding span."""
+    for trailer in (
+        "Implicit Types m r : t elt.",
+        "Arguments foo _ : simpl nomatch.",
+        "Canonical foo_eqType := EqType foo.",
+        "Add Zify InjTyp nat_inj.",
+        'Add Search Blacklist "Coq.Arith.Arith_base".',
+        'Infix "+" := Nat.add.',
+        "Register bool as core.bool.type.",
+        "Abbreviation id := (fun x => x).",
+        "Ltac solve_it := auto.",
+        "Module Sub.",
+        "Declare Scope my_scope.",
+        "Coercion to_nat : T >-> nat.",
+        "Identity Coercion id_c : A >-> B.",
+        "Context `{EqDec A}.",
+        "Scheme Equality for nat.",
+        "Combined Scheme ind_comb from ind1, ind2.",
+        "Hint Resolve Nat.add_0_r : core.",
+        "Include Foo.",
+        "Bind Scope nat_scope with nat.",
+        "Close Scope nat_scope.",
+        "From Corelib Require Import Init.Logic.",
+        "Require Import Arith.",
+        "Number Notation nat Nat.of_num_uint Nat.to_num_uint : nat_scope.",
+        "Prenex Implicits esym.",
+        "Goal 1 = 1.",
+        "Obligation Tactic := program_simpl.",
+        "Rewrite Rule r := f x => x.",
+    ):
+        src = (
+            "Definition f (x : nat) : nat :=\n"
+            "  x + 1.\n"
+            f"{trailer}\n"
+            "Theorem bar : True.\n"
+            "Proof. exact I. Qed.\n"
+        )
+        span = next(s for s in find_decl_spans(src, profile=ROCQ) if s.name == "f")
+        assert (span.start_line, span.end_line) == (1, 2), trailer
+
+
+def test_prefix_aware_trailers_work_for_rocq_and_lean4() -> None:
+    """Modifier- and attribute-prefixed non-body commands end the span."""
+    for trailer in (
+        'Local Notation "x +++ y" := (x + y).',
+        "Local Coercion to_nat : T >-> nat.",
+        "Local Open Scope nat_scope.",
+        "#[local] Hint Resolve Nat.add_0_r : core.",
+        "#[global] Obligation Tactic := program_simpl.",
+        "#[export] Arguments foo _ : simpl never.",
+    ):
+        src = f"Definition f : nat := 0.\n{trailer}\nTheorem bar : True.\n"
+        span = next(s for s in find_decl_spans(src, profile=ROCQ) if s.name == "f")
+        assert (span.start_line, span.end_line) == (1, 1), trailer
+
+    for lean_trailer in (
+        'local notation "PP" => Nat',
+        'scoped infixr:30 " ** " => Prod',
+        "local attribute [simp] Point.x",
+    ):
+        src = (
+            "structure Point where\n"
+            "  x : Nat\n"
+            f"{lean_trailer}\n"
+            "theorem bar : True := trivial\n"
+        )
+        point = next(s for s in find_decl_spans(src) if s.name == "Point")
+        assert (point.start_line, point.end_line) == (1, 2), lean_trailer
+
+
+def test_rocq_standalone_attribute_and_modifier_prefix_lines_end_span() -> None:
+    """Brackets inside quoted attribute strings, multi-line attributes, and
+    standalone modifier lines (`Global Program` before `Instance`) end the span."""
+    for prefix_block in (
+        '#[deprecated(since="8.20", note="Consider [list bool] instead.")]\n',
+        '#[deprecated(since="8.20",\n  note="Use [foo] instead.")]\n',
+        '#[deprecated(since="8.20", note="line 1\n  line 2")]\n',
+        "Global Program\n",
+    ):
+        src = (
+            "Definition f : nat := 0.\n"
+            "\n"
+            f"{prefix_block}"
+            "Definition g : nat := 1.\n"
+        )
+        span = next(s for s in find_decl_spans(src, profile=ROCQ) if s.name == "f")
+        assert (span.start_line, span.end_line) == (1, 1), prefix_block
+
+
+def test_rocq_non_body_commands_exclude_mid_proof_and_gallina_collisions() -> None:
+    """Case-sensitivity, qualified-id exclusion, and mid-proof exclusions guard
+    against truncating real Rocq definitions or proofs."""
+    # Mid-proof commands must not appear in `ROCQ.non_body_commands`.
+    for excluded in (
+        "Set", "Unset", "Opaque", "Transparent", "Strategy", "Typeclasses",
+        "Time", "Fail", "Eval", "Check", "Show", "Print", "Proof", "Qed",
+        "Obligation", "Next", "Solve", "Sort", "Add",
+    ):
+        assert excluded not in ROCQ.non_body_commands, excluded
+
+    # Column-0 lowercase tactics (`rewrite`, `context`) and mid-proof commands
+    # (`Opaque`, `#[local] Unset ...`, `Local Opaque ...`) stay inside the proof.
+    proof_src = (
+        "Theorem t : forall n, n + 0 = n.\n"
+        "Proof.\n"
+        "intro n.\n"
+        "rewrite Nat.add_0_r.\n"
+        "#[local] Unset Keyed Unification.\n"
+        "Local Opaque Nat.add.\n"
+        "reflexivity.\n"
+        "Qed.\n"
+    )
+    span = find_decl_spans(proof_src, profile=ROCQ)[0]
+    assert (span.start_line, span.end_line) == (1, 8)
+
+    # Column-0 Gallina continuation lines (`Eval ...`, `Sort ...`, `Add ...`,
+    # `Context.x`, `Obligation 1.`) must stay inside the declaration span.
+    for body_line in (
+        "Eval cbv delta beta in 1 + 1.",
+        "Sort ((k, e) :: l) -> True.",
+        "Add k e m' m'' -> True.",
+        "Context.x = Context.x.",
+        "Obligation 1.",
+    ):
+        def_src = f"Definition d : Prop :=\n{body_line}\n"
+        d_span = find_decl_spans(def_src, profile=ROCQ)[0]
+        assert (d_span.start_line, d_span.end_line) == (1, 2), body_line
+

@@ -349,7 +349,7 @@ cannot-verify. The gate filters; it does not judge.
 **Read `statement-immutability` on every PR** — it is the only mechanical
 signal that a worker touched a statement nobody asked them to touch. It
 covers every declaration present in base in any changed file, not just the
-target, and blocks on lean4 and isabelle (reports only on rocq). It
+target, and blocks on all three provers (`lean4`, `isabelle`, and `rocq`). It
 compares the statement alone for the theorem family, since the body is a
 kernel-checked proof — which is what lets a `golf` task rewrite it — and
 the whole declaration for definitions and body-less kinds, where the body

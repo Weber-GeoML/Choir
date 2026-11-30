@@ -99,14 +99,14 @@ absent required check, not a passing one, wherever "Required present" is
 
 The Class column is the base registry class (`gate/checks.py`'s `CHECKS`).
 Where a project's prover relaxes that class (`PROVER_OVERRIDES`), the
-override is named in the same cell — there are exactly two such
-relaxations in the whole registry, both noted below.
+override is named in the same cell — there is one such relaxation in
+the whole registry, noted below.
 
 | Check | What it verifies | Class | Required present |
 |---|---|---|---|
 | `rebuild` | The head branch builds cleanly from source — a clean-room compile; a contributor's own local build is informational only. | Quality | Yes |
 | `statement-equiv` | String-normalized comparison of the target declaration's signature between base and head, so a PR can't silently weaken the statement it claims to prove. `UNDETERMINED` (the extractor couldn't isolate the signature) passes. | Trust (advisory on lean4) | Yes |
-| `statement-immutability` | Every declaration already present in a changed file's base version reaches head with its statement untouched — or, for a declaration kind with no separable proof body, its whole declaration untouched. `UNDETERMINED` fails here, the inverse of `statement-equiv`. | Trust (advisory on rocq) | Yes |
+| `statement-immutability` | Every declaration already present in a changed file's base version reaches head with its statement untouched — or, for a declaration kind with no separable proof body, its whole declaration untouched. `UNDETERMINED` fails here, the inverse of `statement-equiv`. | Trust | Yes |
 | `axiom-honesty` | Net-new axioms / `unsafe` / `partial` / `native_decide` / `extern` (or the prover's equivalent trust vocabulary) relative to base, per `[audits.axiom_honesty]`. | Trust | Yes |
 | `sorry-delta` | Net-new `sorry`s (or the prover's placeholder tokens) in changed files relative to base, per `[audits.sorry_delta]`. | Trust | Yes |
 | `comparator` | Kernel-level replay (via `leanprover/comparator`) that the head tree proves exactly the base statement's whole dependency closure, using only permitted axioms. Functions only on lean4 at toolchain ≥ v4.27; the workflow is installed on every prover but reports a not-applicable pass everywhere else (isabelle, rocq, and lean4 below v4.27). | Trust | Yes |
