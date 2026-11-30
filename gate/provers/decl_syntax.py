@@ -178,7 +178,7 @@ def decl_line_regex(
     keyword_suffix: str | None = None,
     type_params: str | None = None,
 ) -> re.Pattern[str]:
-    r"""Compile `PREFIX* (KEYWORDS) SUFFIX* (\s+ TARGET? TP* (NAME) | \s*$)`.
+    r"""Compile `PREFIX* (KEYWORDS) SUFFIX* ((?:\s+ TARGET? TP* | (?=:)) (NAME) | \s*$)`.
 
     Group 1 is the matched decl keyword; group 2 is the raw name token
     (everything up to the next whitespace — `normalize_decl_name` turns
@@ -200,6 +200,18 @@ def decl_line_regex(
     `match.group(2)`. Written prover-blind because the shape is legal in
     all three grammars (inert on lean4, where no toolchain line uses it).
 
+    **An anonymous declaration may glue its `:` to the keyword**:
+    `Instance: Equivalence PermutationA.` (rocq — `stdlib`'s
+    `Sorting/SetoidPermutation.v` and `Sorting/Heap.v`) and
+    `instance: AlphaEqv (Array Arg) := …` (lean4 —
+    `Lean/Compiler/IR/Basic.lean`) both compile, and with no whitespace
+    after the keyword the `\s+` branch cannot match, so the line was not a
+    declaration at all: its statement sat inside the *preceding*
+    declaration's span, where a proof-bearing neighbour's body may change
+    freely — a fail-open. The `(?=:)` branch lets group 2 capture the same
+    literal `:` the spaced `Instance : …` spelling already yields, so both
+    spellings share one enumeration (and one anonymous-statement key).
+
     Modifiers/attribute groups may repeat and stack in any order (real
     declarations do: `@[simp] private theorem foo`), which is
     deliberately looser than any one prover's grammar: an
@@ -219,7 +231,7 @@ def decl_line_regex(
     type_params_frag = decl_type_params_fragment(type_params)
     return re.compile(
         rf"^\s*{prefix}({keyword_alt}){suffix_frag}"
-        rf"(?:\s+{target_frag}{type_params_frag}(\S+)|\s*$)"
+        rf"(?:(?:\s+{target_frag}{type_params_frag}|(?=:))(\S+)|\s*$)"
     )
 
 

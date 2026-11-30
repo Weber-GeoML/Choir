@@ -109,6 +109,44 @@ def test_name_normalization_is_unchanged() -> None:
     assert normalize_decl_name(":") == ":"
 
 
+@pytest.mark.parametrize(
+    ("profile", "line", "keyword"),
+    [
+        (ROCQ, "Instance: Equivalence PermutationA.", "Instance"),
+        (ROCQ, "#[global] Instance: Equivalence PermutationA.", "Instance"),
+        (ROCQ, "  Local Instance: B nat := {}.", "Instance"),
+        (LEAN4, "instance: AlphaEqv (Array Arg) := ⟨args.alphaEqv⟩", "instance"),
+        (LEAN4, "example: True := trivial", "example"),
+    ],
+)
+def test_anonymous_declaration_with_glued_colon_matches(
+    profile: object, line: str, keyword: str
+) -> None:
+    """The `:` glued to the keyword keys exactly like the spaced `Instance : …`."""
+    rx = decl_line_regex_for(profile)  # type: ignore[arg-type]
+    m = rx.match(line)
+    assert m is not None
+    assert m.group(1) == keyword
+    assert m.group(2) == ":"
+    assert normalize_decl_name(m.group(2)) == ":"
+    spaced = rx.match(line.replace(f"{keyword}:", f"{keyword} :", 1))
+    assert spaced is not None and spaced.group(2) == m.group(2)
+
+
+@pytest.mark.parametrize(
+    ("profile", "line"),
+    [
+        (ROCQ, "Instances: Foo."),  # not a keyword: the boundary still holds
+        (LEAN4, "theorems: Foo"),
+        (LEAN4, "instance::Foo"),  # `(?=:)` alone, never a different keyword
+    ],
+)
+def test_glued_colon_branch_does_not_widen_keywords(profile: object, line: str) -> None:
+    rx = decl_line_regex_for(profile)  # type: ignore[arg-type]
+    m = rx.match(line)
+    assert m is None or m.group(2) in {":", "::Foo"}
+
+
 # ---------------------------------------------------------------------------
 # qualify_by_scope — the shared scope-path DISAMBIGUATION key
 # (statement-immutability hardening round 4, F2).
