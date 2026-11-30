@@ -402,8 +402,13 @@ def extract_rocq_statement(text: str, decl_name: str) -> str | None:
     """
     # Not `\b`: a name may end in `'`, which is a Rocq identifier character
     # but not a regex word character, so no boundary exists after it.
+    # An anonymous declaration (`decl_name` empty, or the literal `:` the
+    # span scanner captures) may glue its `:` to the keyword —
+    # `Instance: Foo nat.` — so for it only, `(?=:)` may stand in for the
+    # whitespace (mirroring `decl_line_regex`).
+    separator = r"(?:\s+|(?=:))" if not decl_name or decl_name.startswith(":") else r"\s+"
     prefix_re = re.compile(
-        rf"(?m)^\s*{_DECL_PREFIX}{_KEYWORD}\s+{re.escape(decl_name)}(?![\w'])"
+        rf"(?m)^\s*{_DECL_PREFIX}{_KEYWORD}{separator}{re.escape(decl_name)}(?![\w'])"
     )
     match = prefix_re.search(text)
     if match is None:

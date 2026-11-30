@@ -435,8 +435,13 @@ def extract_lean_statement(text: str, decl_name: str) -> str | None:
     # Just the prefix (keyword + name + identifier boundary); the
     # signature body is consumed by `_scan_to_signature_end`, which
     # tracks paren depth so a nested `:=` cannot terminate the match.
+    # An anonymous declaration (`decl_name` empty, or the literal `:` the
+    # span scanner captures) may glue its `:` to the keyword —
+    # `instance: Foo := …` — so for it only, `(?=:)` may stand in for the
+    # whitespace (mirroring `decl_line_regex`).
+    separator = r"(?:\s+|(?=:))" if not decl_name or decl_name.startswith(":") else r"\s+"
     prefix_re = re.compile(
-        rf"(?m)^\s*{_DECL_PREFIX}{_KEYWORD}\s+(?:{name_alternation})(?![A-Za-z0-9_.'])",
+        rf"(?m)^\s*{_DECL_PREFIX}{_KEYWORD}{separator}(?:{name_alternation})(?![A-Za-z0-9_.'])",
     )
     match = prefix_re.search(text)
     if match is None:

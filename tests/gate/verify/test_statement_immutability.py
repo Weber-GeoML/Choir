@@ -1035,6 +1035,63 @@ def test_two_anonymous_declarations_no_longer_collide() -> None:
     assert [f.decl for f in findings2] == [":"]
 
 
+_GLUED_ANONYMOUS = [
+    pytest.param(
+        ROCQ,
+        "Lemma foo : True.\nProof. exact I. Qed.\n\n"
+        "#[global] Instance: Equivalence PermutationA.\nProof. admit. Admitted.\n",
+        "Equivalence PermutationA",
+        "Equivalence eq",
+        "Proof. admit. Admitted.",
+        "Proof. split. Qed.",
+        id="rocq-Instance:",
+    ),
+    pytest.param(
+        LEAN4,
+        "theorem foo : True := trivial\n\ninstance: AlphaEqv (Array Arg) := sorry\n",
+        "(Array Arg)",
+        "(List Arg)",
+        ":= sorry",
+        ":= ⟨args.alphaEqv⟩",
+        id="lean4-instance:",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("profile", "base", "stmt_old", "stmt_new", "body_old", "body_new"),
+    _GLUED_ANONYMOUS,
+)
+def test_anonymous_declaration_with_glued_colon_is_enumerated(
+    profile: ProverProfile,
+    base: str,
+    stmt_old: str,
+    stmt_new: str,
+    body_old: str,
+    body_new: str,
+) -> None:
+    """`Instance: Foo` / `instance: Foo` — the `:` glued to the keyword.
+
+    Both compile (`stdlib`'s `Sorting/Heap.v`, lean4's
+    `Lean/Compiler/IR/Basic.lean`), but `decl_line_regex` required
+    whitespace after the keyword, so the line was not a declaration: it
+    sat in the preceding theorem's proof body, and rewriting its statement
+    was `UNCHANGED` — a fail-open. It now enumerates under `:` like the
+    spaced spelling, so a statement edit blocks and a proof fill does not.
+    """
+    verdict, findings = compare_declarations(
+        base, base.replace(stmt_old, stmt_new), profile=profile
+    )
+    assert verdict == Verdict.CHANGED
+    assert [f.decl for f in findings] == [":"]
+
+    verdict2, findings2 = compare_declarations(
+        base, base.replace(body_old, body_new), profile=profile
+    )
+    assert verdict2 == Verdict.UNCHANGED
+    assert findings2 == []
+
+
 def test_whole_span_kind_with_any_text_change_is_changed() -> None:
     """A `structure` field retyped.
 
